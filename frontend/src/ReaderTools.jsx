@@ -4,18 +4,11 @@ import {roles, useAuth} from './auth'
 import {explain, number} from './FrontPage'
 import './readerTools.css'
 
-const guides = {
-  cxo: ['Executive briefing','Compare delivery against commitments, review backlog and technical debt, and follow Copilot costs. Each team’s comparison includes its data coverage. Billing groups can include multiple teams.'],
-  devops: ['Engineering report','Track requests opened and merged, review delays, repository commits and AI usage. A request can open and merge in different weeks. Commit counts cover entire sprints.'],
-  product_manager: ['Product roadmap','Review feature and story delivery, overdue targets, predecessor links and releases. A release label identifies linked work. It does not establish a launch date.'],
-  scrum_master: ['Sprint report','Select a team to follow burndown, daily capacity, changes in scope and process checks. Planned daily hours do not account for leave.'],
-  agile_team: ['Team report','See your assigned team’s open work, completed items, pull requests and Copilot activity. Engineering and AI figures require a team mapping.'],
-}
 const tabs = ['Role guide','Data status','Sources','Attention']
 const names = {ado_sprint:'Sprint work',burndown:'Burndown',capacity:'Capacity',pull_requests:'Pull requests',copilot:'Copilot',commits:'Commits'}
 
-function Guide({paper,change}) {
-  const [title,description] = guides[paper.role]
+function Guide({paper,change,presentation}) {
+  const {guideTitle:title,guideDescription:description} = presentation
   return <div className="guide">
     <h3>{title}</h3><p>{description}</p>
     <h4>What each week includes</h4>
@@ -119,7 +112,7 @@ function Preview({paper,query}) {
   </>
 }
 
-export default function ReaderTools({paper,query,show}) {
+export default function ReaderTools({paper,query,show,presentation}) {
   const [tab,change]=useState('')
   const dialog=useRef(null)
   const preview=tab==='Export preview'
@@ -137,7 +130,7 @@ export default function ReaderTools({paper,query,show}) {
       {preview?<Preview query={query} paper={paper}/>:<>
         <div className="switches">{tabs.map(t=>
           <button key={t} aria-pressed={t===tab} onClick={()=>change(t)}>{t}</button>)}</div>
-        {tab==='Role guide' && <Guide paper={paper} change={change}/>}
+        {tab==='Role guide' && <Guide paper={paper} change={change} presentation={presentation}/>}
         {tab==='Data status' && <DataStatus paper={paper}/>}
         {(tab==='Sources'||tab==='Attention') && <Index key={tab} paper={paper} alerts={tab==='Attention'} show={show}/>}
       </>}

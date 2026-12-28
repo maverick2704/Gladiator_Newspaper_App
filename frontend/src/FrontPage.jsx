@@ -3,7 +3,6 @@ import {ArrowUpRight, BookOpen, ChevronDown, Flag} from 'lucide-react'
 import City from './City'
 
 export const fmt = date => new Date(date+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})
-const titles = {scrum_master:'Sprint report', agile_team:'Team report', devops:'Engineering report', cxo:'Executive report', product_manager:'Product report'}
 const names = {
   'Items completed':'Work items completed',
   'Open items due':'Open items with target dates',
@@ -82,14 +81,14 @@ function WeeklyChart({paper, show}) {
   </section>
 }
 
-export function FrontPage({paper,show}) {
+export function FrontPage({paper,show,presentation}) {
   const current = paper.editions[1]
   const [lead,title] = storyFor(paper.role,current)
   const secondary = current.metrics.find(m=>m!==lead && m.value>0 && m.grain!=='sprint' &&
     ['PRs opened','In progress (snapshot)','Overdue open items','Features and stories completed','Items completed','Open predecessor links'].includes(m.label))
   return <section className="front">
     <div className="topStory">
-      <div className="label red"><span className="dash"/>{titles[paper.role]}</div>
+      <div className="label red"><span className="dash"/>{presentation.headline}</div>
       <h1>{lead ? <button onClick={()=>show(lead)}>{title} <ArrowUpRight size={22}/></button> : 'No data for this period'}</h1>
       {secondary && <button className="deck" onClick={()=>show(secondary)}>{pretty(secondary.label)} · {number(secondary)} <BookOpen size={15}/></button>}
       {lead && lead.status!=='OK' && <small>{lead.status}</small>}

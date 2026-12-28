@@ -72,6 +72,7 @@ npm --prefix frontend run build
 The browser suite starts its own temporary API and Vite preview on loopback ports. It uses temporary accounts and checks all five roles, team and date selection, access restrictions, sources, mobile layout and HTML downloads. Require every test to pass.
 
 ## Repository Structure
+- Role workstreams, frontend page paths and backend report modules are listed in [role_modules.md](docs/role_modules.md).
 - `cleaned_data/` — Cleaned source files (`Project_data_cleaned.xlsx` with all 15 sheets populated + 4 JSON files), `build_cleaned_db.py`, `readiness_check.py`, and generated `newspaper.db`
 - `sql/` — `schema.sql` (33 tables) and `views.sql` (31 analytical & role-specific views)
 - `config/` — `settings.yaml` (`as_of_date`, `week_start`, `agile_team_default`) and `roles.yaml` (5 role definitions)

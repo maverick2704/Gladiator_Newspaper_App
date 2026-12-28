@@ -156,11 +156,11 @@ function Edition({edition:e, show, query}) {
   </article>
 }
 
-export default function Newspaper() {
+export default function Newspaper({presentation}) {
   const {user,api} = useAuth()
   const [params, setParams] = useSearchParams()
-  const scrum = user.role==='scrum_master'
-  const agile = user.role==='agile_team'
+  const scrum = presentation.role==='scrum_master'
+  const agile = presentation.role==='agile_team'
   const team = scrum ? params.get('team') || user.default_team : user.team
   const date = params.get('as_of')
   const request = new URLSearchParams()
@@ -191,12 +191,12 @@ export default function Newspaper() {
       {agile && <strong><LockKeyhole size={15}/>{user.team}</strong>}
       <label>As of <input aria-label="As of" type="date" value={date||paper?.as_of||''} onChange={e=>setParams({...scrum&&{team},...e.target.value&&{as_of:e.target.value}})}/></label>
       {paper?.insights?.length>0 && <button className="deskLink" onClick={()=>document.getElementById('analysis')?.scrollIntoView()}>Role analysis ↓</button>}
-      {paper && <ReaderTools key={query} paper={paper} query={query} show={show}/>}
+      {paper && <ReaderTools key={query} paper={paper} query={query} show={show} presentation={presentation}/>}
     </div>
     {error && <p role="alert">{error} <Link to={home(user)} reloadDocument>Reset edition</Link></p>}
     {!paper && !error && <p className="loading">Preparing your edition…</p>}
     {paper && <>
-      <FrontPage paper={paper} show={show}/>
+      <FrontPage paper={paper} show={show} presentation={presentation}/>
       <div className="columns">{paper.editions.map(e=><Edition key={e.edition} edition={e} query={query} show={show}/>)}</div>
       <RoleDesk key={query} paper={paper} show={show}/>
       <Sprint edition={paper.editions[1]} show={show}/>
