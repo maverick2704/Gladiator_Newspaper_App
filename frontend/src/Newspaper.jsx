@@ -1,9 +1,11 @@
+import ReaderTools from "./ReaderTools"
+import RoleDesk from "./RoleDesk"
 import React, {useState, useEffect, useRef} from 'react'
 import {useSearchParams, Link} from 'react-router-dom'
-import {LockKeyhole, Download, ChevronDown, Search, X, BookOpen, Info} from 'lucide-react'
+import {LockKeyhole, ChevronDown, Search, X, BookOpen, Info} from 'lucide-react'
 import {home, useAuth} from './auth'
 
-const fmt = date => new Date(date+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})
+import {FrontPage, Metric, Alerts, Comparison, Sprint, fmt, number, explain} from './FrontPage'
 const coverageNames = {full:'Full', partial:'Partial', none:'No data'}
 const groups = {ado_sprint:'Sprint items', burndown:'Burndown', capacity:'Capacity', pull_requests:'Pull requests', commits:'Commits', copilot:'Copilot'}
 
@@ -39,14 +41,28 @@ function TeamPicker({teams, value, choose}) {
 function CoverageBanner({coverage}) {
   if (!coverage) return null
   const missing = Object.keys(groups).filter(k=>coverage.sources[k]==='none')
-  if (!missing.length) return null
-  return <aside><Info size={16}/><span><b>Coverage note</b> · Unavailable for this team this week: {missing.map(k=>groups[k]).join(', ')}.</span></aside>
+  const partial = Object.keys(groups).filter(k=>coverage.sources[k]==='partial')
+  if (!missing.length && !partial.length) return null
+  return <aside><Info size={16}/><span><b>Coverage note</b> · This week
+    {!!missing.length && ' · Unavailable — '+missing.map(k=>groups[k]).join(', ')}
+    {!!partial.length && ' · Incomplete — '+partial.map(k=>groups[k]).join(', ')}
+  </span></aside>
 }
 
-function SourceDialog({metric, initial, query, close}) {
+function sourceUrl(source,index,query) {
+  const params = new URLSearchParams(query)
+  params.set('edition',source.edition)
+  params.set('sheet',source.sheets[index])
+  return '/sources/'+source.view+'/'+source.ids[index]+'?'+params
+}
+
+function SourceDialog({metric, initial, query, close, paper}) {
   const dialog = useRef(null)
+  const ref = metric.coverage_source || metric.source
   const {api} = useAuth()
-  const {view, ids, file} = metric.source
+  const {ids, file} = ref
+  const edition=paper.editions.find(e=>e.edition===ref.edition)
+  const [filter, setFilter]=useState('')
   const [index, setIndex] = useState(initial)
   const [record, setRecord] = useState(null)
   const [error,setError] = useState('')
@@ -55,21 +71,34 @@ function SourceDialog({metric, initial, query, close}) {
     const request = new AbortController()
     setRecord(null)
     setError('')
-    api('/sources/'+view+'/'+ids[index]+query, {signal:request.signal})
+    api(sourceUrl(ref,index,query), {signal:request.signal})
       .then(setRecord).catch(e=>{if (!request.signal.aborted) setError(e.message)})
     return ()=>request.abort()
-  },[index,query,view,ids,api])
-  return <dialog ref={dialog} aria-label="Source records" onCancel={close}>
+  },[index,query,ref,api])
+  const fields=Object.entries(record||{}).filter(([name,value])=>
+    (name.replaceAll('_',' ')+' '+(value??'N/A')).toLowerCase().includes(filter.toLowerCase().trim()))
+  return <dialog className="sourceDialog" ref={dialog} aria-label="Source records" onCancel={close}>
     <button className="close" aria-label="Close source" onClick={close}><X/></button>
-    <div className="label red">Source records</div><h2>{metric.label}</h2>
-    <p>{file}</p><code>{view}</code>
+    <div className="label red">{metric.priority?metric.priority+' priority · Attention details':'Source records'}</div><h2>{metric.label}</h2>
+    <div className="explain">
+      <strong>{ref.edition} week {metric.value!=null && ' · '+(metric.formatted || number(metric))}</strong>
+      <p>{metric.sprint||metric.grain==='snapshot' && 'Snapshot · '+paper.as_of ||
+        (edition && edition.start+' – '+edition.end+' UTC')}{paper.team_key && ' · '+paper.team_key}</p>
+      <p>{explain(metric)}</p>
+      {metric.status && metric.status!=='OK' && <p>{metric.status}</p>}
+      {metric.priority && <p>Review the supporting records below to see which items triggered the rule.</p>}
+      {metric.coverage_source && <p>No records matched the rule. These records establish coverage.</p>}
+    </div>
+    <p>{file}</p><code>{ref.sheets[index]} · {ref.view}</code>
     <nav><button disabled={!index} onClick={()=>setIndex(index-1)}>Previous</button>
       <select aria-label="Source record" value={index} onChange={e=>setIndex(Number(e.target.value))}>
         {ids.map((id,i)=><option key={i} value={i}>Row {id} · {i+1} of {ids.length}</option>)}
       </select>
       <button disabled={index===ids.length-1} onClick={()=>setIndex(index+1)}>Next</button>
     </nav>
-    {error ? <p role="alert">{error}</p> : record ? <dl>{Object.entries(record).map(([k,v])=><div key={k}><dt>{k.replaceAll('_',' ')}</dt><dd>{v??'N/A'}</dd></div>)}</dl> : <p>Loading record…</p>}
+    <input className="sourceFind" type="search" placeholder="Find a field or value in this record" aria-label="Filter record fields" value={filter} onChange={e=>setFilter(e.target.value)}/>
+    {record && !fields.length && <p>No matching fields.</p>}
+    {error ? <p role="alert">{error}</p> : record ? <dl>{fields.map(([k,v])=><div key={k}><dt>{k.replaceAll('_',' ')}</dt><dd>{v??'N/A'}</dd></div>)}</dl> : <p>Loading record…</p>}
   </dialog>
 }
 
@@ -78,18 +107,18 @@ function Upcoming({lead,query,show}) {
   const [stories,setStories] = useState([])
   useEffect(()=>{
     const controller = new AbortController()
-    const {view,ids} = lead.source
-    Promise.all(ids.slice(0,3).map(id=>api('/sources/'+view+'/'+id+query,{signal:controller.signal})))
+    const {ids} = lead.source
+    Promise.all(ids.slice(0,3).map((id,index)=>api(sourceUrl(lead.source,index,query),{signal:controller.signal})))
       .then(items=>{if (!controller.signal.aborted) setStories(items)})
       .catch(()=>setStories([]))
     return ()=>controller.abort()
   },[lead,api,query])
   return <>
     {stories.map((story,i)=><button className="story" key={story.source_row} onClick={()=>show(lead,i)}>
-      <span className="label red">Due {fmt(story.target_date.slice(0,10))} · {story.issue_type}</span>
+      <span className="label red">Target {fmt(story.target_date.slice(0,10))} · {story.issue_type}</span>
       <span>{story.title} <BookOpen size={14}/></span>
     </button>)}
-    {lead.source.ids.length>stories.length && <button className="all" onClick={()=>show(lead)}>Browse all due items →</button>}
+    {lead.source.ids.length>stories.length && <button className="all" onClick={()=>show(lead)}>Browse all targets →</button>}
   </>
 }
 
@@ -98,7 +127,7 @@ function headline(lead, fallback) {
   const n = lead.value
   const plural = n===1 ? '' : 's'
   switch (lead.label) {
-    case 'Open items due': return n+' open item'+plural+' due next week'
+    case 'Open items due': return n===1 ? '1 open item targeted for next week' : n+' open items with target dates next week'
     case 'Items completed': return n+' work item'+plural+' completed'
     case 'In progress (snapshot)': return n+' work item'+plural+' in progress'
     case 'PRs opened': return n+' pull request'+plural+' opened'
@@ -108,19 +137,22 @@ function headline(lead, fallback) {
 }
 
 function Edition({edition:e, show, query}) {
-  const lead = e.metrics.find(m=>m.value!==null)
+  const metrics = e.metrics.filter(m=>m.grain!=='sprint')
+  const lead = metrics.find(m=>m.value!==null)
+  const rest = metrics.filter(m=>m!==lead)
+  const missing = rest.filter(m=>m.value===null)
+  const available = rest.filter(m=>m.value!==null)
   return <article className={e.edition.toLowerCase()}>
     <div className="sectionhead"><h2>{e.edition} week</h2><time>{fmt(e.start)} – {fmt(e.end)}</time></div>
-    <h3>{lead ? <button onClick={()=>show(lead)} title="View headline source">{headline(lead,e.headline)} <BookOpen size={17}/></button> : e.headline}</h3>
+    <h3>{lead ? <button onClick={()=>show(lead)} title="View headline source">{headline(lead,e.headline)} <BookOpen size={16}/></button> : 'No data for this period'}</h3>
     {lead && lead.status!=='OK' && <small className="stale">{lead.status}</small>}
     {lead && e.edition==='Next' && <Upcoming lead={lead} query={query} show={show}/>}
-    {e.metrics.filter(metric=>metric!==lead).map(metric=><div className="metric" key={metric.label}>
-      {metric.value!==null ?
-        <button title="View source records" onClick={()=>show(metric)}>
-          <span>{metric.label}</span><b>{metric.value.toLocaleString('en-US',{maximumFractionDigits:2})}</b><BookOpen size={15}/>
-        </button> : <><span>{metric.label}</span><small>{metric.message}</small></>}
-      {metric.status!=='OK' && metric.status!==metric.message && <small>{metric.status}</small>}
-    </div>)}
+    {available.slice(0,3).map(m=><Metric key={m.label} metric={m} show={show}/>)}
+    {available.length>3 && <details className="more"><summary>More figures</summary>
+      {available.slice(3).map(m=><Metric key={m.label} metric={m} show={show}/>)}</details>}
+    <Alerts items={e.attention} show={show}/>
+    {missing.length>0 && <details className="more"><summary>Data availability</summary>
+      {missing.map(m=><Metric key={m.label} metric={m} show={show}/>)}</details>}
   </article>
 }
 
@@ -138,7 +170,6 @@ export default function Newspaper() {
   const [result,setResult] = useState(null)
   const [error,setError] = useState('')
   const [source,setSource] = useState(null)
-  const [exporting,setExporting] = useState(false)
   useEffect(()=>{
     const controller = new AbortController()
     const options = {signal:controller.signal}
@@ -153,32 +184,26 @@ export default function Newspaper() {
     return ()=>controller.abort()
   },[api,query,scrum,date])
   const paper = result?.query===query ? result.paper : null
-  async function download() {
-    setExporting(true)
-    try {
-      const blob = await api('/export'+query)
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
-      link.download = 'prodify-'+(paper.team_key||user.role)+'-'+paper.as_of+'.html'
-      link.click()
-      setTimeout(()=>URL.revokeObjectURL(link.href),1000)
-    } catch(e){setError(e.message)}
-    finally {setExporting(false)}
-  }
+  const show = (metric,initial=0)=>setSource({metric,initial})
   return <main>
     <div className="tools">
       {scrum && <TeamPicker teams={result?.teams||[]} value={team} choose={key=>setParams({...date&&{as_of:date},team:key})}/>}
       {agile && <strong><LockKeyhole size={15}/>{user.team}</strong>}
       <label>As of <input aria-label="As of" type="date" value={date||paper?.as_of||''} onChange={e=>setParams({...scrum&&{team},...e.target.value&&{as_of:e.target.value}})}/></label>
-      <button className="download" disabled={!paper||exporting} onClick={download}><Download size={16}/>{exporting?'Exporting…':'Export HTML'}</button>
+      {paper?.insights?.length>0 && <button className="deskLink" onClick={()=>document.getElementById('analysis')?.scrollIntoView()}>Role analysis ↓</button>}
+      {paper && <ReaderTools key={query} paper={paper} query={query} show={show}/>}
     </div>
     {error && <p role="alert">{error} <Link to={home(user)} reloadDocument>Reset edition</Link></p>}
     {!paper && !error && <p className="loading">Preparing your edition…</p>}
     {paper && <>
+      <FrontPage paper={paper} show={show}/>
+      <div className="columns">{paper.editions.map(e=><Edition key={e.edition} edition={e} query={query} show={show}/>)}</div>
+      <RoleDesk key={query} paper={paper} show={show}/>
+      <Sprint edition={paper.editions[1]} show={show}/>
+      <Comparison teams={paper.comparison} show={show}/>
       <CoverageBanner coverage={paper.coverage}/>
-      <div className="columns">{paper.editions.map(e=><Edition key={e.edition} edition={e} query={query} show={(metric,initial=0)=>setSource({metric,initial})}/>)}</div>
       <div className="hint"><BookOpen size={15}/> Select a headline or number to inspect its source records.</div>
-      {source && <SourceDialog {...source} query={query} close={()=>setSource(null)}/>}
+      {source && <SourceDialog paper={paper} {...source} query={query} close={()=>setSource(null)}/>}
     </>}
   </main>
 }

@@ -1,33 +1,8 @@
+from hashlib import sha256
 import secrets
 import sqlite3
 import subprocess
 import sys
-from pathlib import Path
-
-import bcrypt
-import pytest
-from fastapi.testclient import TestClient
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-@pytest.fixture
-def accounts(tmp_path, monkeypatch):
-    path = tmp_path / "auth.db"
-    seed = tmp_path / "test.txt"
-    monkeypatch.setenv("JWT_SECRET", secrets.token_hex(32))
-    monkeypatch.setenv("AUTH_DB_PATH", str(path))
-    password = secrets.token_urlsafe()
-    digest = bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=4)).decode()
-    subprocess.run([sys.executable, "scripts/build_seed_file.py", "--seed", seed], check=True)
-    lines = seed.read_text().splitlines()
-    assert len(lines) == 50
-    seed.write_text("\n".join(line + digest for line in lines))
-    subprocess.run([sys.executable, "scripts/seed_users.py", "--seed", seed, "--auth-db", path],
-                   check=True, capture_output=True)
-    from backend.app.main import create_app
-    with TestClient(create_app()) as client:
-        yield client, password, path
 
 
 def login(client, username, password):
@@ -121,3 +96,31 @@ def test_week_and_coverage(accounts):
     assert paper["coverage"]["sources"]["copilot"] == "none"
     assert all(metric["value"] is None for e in paper["editions"] for metric in e["metrics"]
                if metric["label"] == "Copilot interactions")
+
+
+def test_seed_validation_and_repeat_import(accounts):
+    _, _, path = accounts
+    seed = path.with_name("test.txt")
+    lines = seed.read_text().splitlines()
+    command = [sys.executable, "scripts/seed_users.py", "--seed", seed, "--auth-db", path]
+    before = sha256(path.read_bytes()).digest()
+    for invalid, reason in [
+        ("malformed", "expected five fields"),
+        (lines[0], "duplicate username"),
+        ("test|agile_team|team|unknown-team|", "unknown team"),
+    ]:
+        seed.write_text("\n".join([lines[0], invalid]))
+        result = subprocess.run(command, capture_output=True)
+        assert result.returncode != 0
+        assert result.stderr.decode().strip() == f"Line 2: {reason}"
+        assert sha256(path.read_bytes()).digest() == before
+
+    seed.write_text("\n".join(lines))
+    subprocess.run(command, check=True, capture_output=True)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT count(*),sum(is_active) FROM users").fetchone() == (50, 50)
+        assert db.execute("SELECT count(*) FROM user_team").fetchone() == (46,)
+        seed.write_text("\n".join(lines[:-1]))
+        subprocess.run(command, check=True, capture_output=True)
+        removed = lines[-1].split("|", 1)[0]
+        assert db.execute("SELECT username FROM users WHERE is_active=0").fetchall() == [(removed,)]

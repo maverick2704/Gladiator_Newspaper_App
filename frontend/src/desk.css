@@ -1,0 +1,48 @@
+.desk{border-top:5px double;padding:22px 0 30px;scroll-margin-top:10px}
+.deskHeading,.switches,.brief button,.brief>small{display:flex;align-items:center;gap:10px}
+.deskHeading{justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.deskHeading h2{font-size:clamp(29px,3vw,40px)}
+.deskHeading .label{color:var(--muted)}
+.deskLayout{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:3%}
+.switches{flex-wrap:wrap;gap:0 22px;border-block:1px solid var(--line)}
+.switches button{font-size:14px;font-weight:650;padding:12px 0;border-bottom:3px solid transparent}
+.switches [aria-pressed=true]{border-color:var(--red);color:var(--red)}
+.graphics p,.brief p{font:italic 17px/1.45 var(--serif);margin:16px 0}
+.graphics small,.brief small{color:var(--muted);font-size:13px;line-height:1.5}
+.brief{border-left:1px solid var(--line);padding-left:8%}
+.brief h3{margin:0 0 12px;font-size:25px}
+.brief button{width:100%;justify-content:space-between;text-align:left;padding:13px 0;border-top:1px solid var(--line)}
+.brief button strong{font:650 18px var(--serif)}
+.brief button small{display:block;margin-top:4px}
+.brief svg{color:var(--red)}
+.brief>small{margin-top:16px}
+.bars{max-height:335px;overflow:auto}
+.bars button{display:grid;grid-template-columns:minmax(110px,30%) 1fr minmax(65px,auto);width:100%;font-size:14px;text-align:left;gap:18px;align-items:center;padding:9px 5px;overflow-wrap:anywhere}
+.bars button:hover,.brief button:hover{background:#ede8de}
+.rail{background:#e7e1d6}
+.rail i{display:block;height:13px;background:var(--red)}
+.bars b{text-align:right;font:650 17px var(--serif);font-variant-numeric:tabular-nums}
+.plotScroll{overflow-x:auto;padding:48px 44px 58px}
+.plot{height:146px;position:relative;background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%)}
+.plot svg{width:100%;height:100%;position:absolute;inset:0;color:var(--red)}
+.plot button{position:absolute;top:0;height:100%;width:46px;transform:translateX(-50%)}
+.plot button:hover{background:#902d290c}
+.plot button span{position:absolute;width:11px;height:11px;background:var(--paper);border:3px solid var(--red);border-radius:50%;transform:translateY(-50%)}
+.plot button:hover span{background:var(--red)}
+.plot b,.plot time{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
+.plot b{bottom:12px;background:var(--paper);padding:1px 2px}
+.plot time{top:calc(100% + 16px)}
+.tools .deskLink{font-weight:650;text-underline-offset:4px}
+@media(max-width:930px){
+ .deskLayout{display:block}
+ .brief{border-left:none;padding:24px 0 0}
+}
+@media(max-width:720px){
+ .tools .deskLink{order:4}
+ .bars button{gap:8px;font-size:13px}
+ .bars b{font-size:15px}
+ .switches{column-gap:14px}
+ .switches button{font-size:13px}
+}
+.brief button span{min-width:0;overflow-wrap:anywhere}
+.brief button small,.brief strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

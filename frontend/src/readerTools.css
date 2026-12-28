@@ -1,0 +1,41 @@
+.readerTools{width:min(94%,660px)}
+.readerTools,.publication,.sourceDialog{max-height:90dvh;overscroll-behavior:contain;overflow-wrap:anywhere}
+.publication{width:min(94%,1150px)}
+.publication iframe{background:#faf7ef;width:100%;height:58dvh;border:1px solid var(--line)}
+.publication a{display:flex;align-items:center;gap:8px;text-decoration:none;width:fit-content;margin:12px 0 0 auto}
+.readerTools .switches{gap:0 20px}
+.readerTools h3{font-size:24px;margin:22px 0 10px}
+.guide p,.catalog p{font-size:15px;line-height:1.6;margin:12px 0}
+.guide h4{margin:20px 0 8px}
+.guideLine,.catalog button,.find{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.guideLine{border-bottom:1px dotted var(--line);padding:8px 0;font-size:14px}
+.guideLine b{padding:3px 6px}
+.dataset{border-top:1px solid var(--line);padding:13px 0}
+.dataset summary span,.catalog small{display:block;font-size:13px;line-height:1.5;font-weight:400}
+.dataset summary span{margin:4px 0 0 17px}
+.find{padding:16px 0;position:sticky;top:-1px;background:var(--paper)}
+.find input,.sourceFind{background:#fffdfa;min-width:0;flex:1;padding:10px;border:1px solid var(--line);border-radius:3px;font-size:14px}
+.catalog button{width:100%;padding:12px 0;border-top:1px solid var(--line);text-align:left}
+.catalog button span{flex:1}
+.catalog button strong{display:block;font:650 18px/1.4 var(--serif)}
+.catalog button b{font-size:14px}
+.readerTools code,.sourceDialog code{font-size:13px;color:var(--muted)}
+.sourceDialog .explain p{margin-top:5px}
+.sourceDialog nav{margin:12px 0}
+.sourceDialog nav select{max-width:52%}
+.sourceDialog .sourceFind{width:100%}
+.sourceDialog .label{padding-right:28px}
+.sourceDialog dl{margin-bottom:0}
+.sourceDialog dt{text-transform:capitalize}
+@media(max-width:850px){.reader .tools{flex-wrap:wrap}.reader .tools label{order:5}}
+@media(max-width:520px){
+ .reader .tools{justify-content:space-between}
+ .reader .tools .download{order:6;margin:0}
+ .reader .tools .deskLink{order:6}
+ .readerTools .switches{gap:0 12px}
+ .readerTools .switches button{font-size:13px}
+ .readerTools .find{flex-wrap:wrap}
+ .readerTools .find input{flex-basis:100%}
+ .publication iframe{height:52dvh}
+ .sourceDialog nav select{font-size:13px}
+}

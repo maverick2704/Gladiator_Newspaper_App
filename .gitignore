@@ -5,6 +5,8 @@ __pycache__/
 .venv/
 .env
 /backend/.private/
+/cleaned_data/*.kdbx
+/cleaned_data/.seed-*.txt
 /frontend/node_modules/
 /frontend/dist/
 /frontend/.env.local

@@ -11,17 +11,29 @@ export const useAuth = () => useContext(AuthContext)
 
 export function AuthProvider({children}) {
   const [user, setUser] = useState(undefined)
+  const [unavailable, setUnavailable] = useState(false)
   const navigate = useNavigate()
   const api = useCallback(async (path, options = {}) => {
-    const response = await fetch('/api' + path, {...options, credentials:'include'})
+    let response
+    try {
+      response = await fetch('/api' + path, {...options, credentials:'include'})
+    } catch (error) {
+      if (error.name === 'AbortError') throw error
+      throw new Error('The newspaper service is unavailable. Check your connection and try again.')
+    }
     if (!response.ok) {
       if (response.status === 401 && path !== '/auth/login') {
+        if (path === '/auth/me') return null
         setUser(null)
         navigate('/login', {replace:true})
       }
       if (response.status === 403) navigate('/403', {replace:true})
-      throw new Error(response.status === 400 ? 'Unknown team. Return to your default edition.' :
-        'This request could not be completed. Please try again.')
+      if ((response.status === 400 || response.status === 422) && (path.startsWith("/newspaper/me") || path.startsWith("/teams"))) {
+        const body = await response.json().catch(()=>({}))
+        throw new Error(body.detail === 'Unknown team_key' ? 'Unknown team. Return to your default edition.' :
+          'Choose a valid edition date between years 0002 and 9998.')
+      }
+      throw new Error('This request could not be completed. Please try again.')
     }
     if (response.status === 204) return
     return path.startsWith('/export') ? response.blob() : response.json()
@@ -30,7 +42,7 @@ export function AuthProvider({children}) {
     if (user !== undefined) return
     const request = new AbortController()
     api('/auth/me', {signal:request.signal}).then(setUser).catch(() => {
-      if (!request.signal.aborted) setUser(null)
+      if (!request.signal.aborted) setUnavailable(true)
     })
     return () => request.abort()
   }, [api, user])
@@ -50,7 +62,12 @@ export function AuthProvider({children}) {
   }
 
   return <AuthContext.Provider value={{user, login, logout, api}}>
-    {user === undefined ? <p className="loading">Opening the newspaper…</p> : children}
+    {user !== undefined ? children : unavailable ?
+      <main className="loading">
+        <h1>Prodify Newspaper</h1>
+        <p role="alert">The newspaper service is unavailable. Check your connection and try again.</p>
+        <button className="primary" onClick={()=>window.location.reload()}>Try again</button>
+      </main> : <p className="loading" role="status">Opening the newspaper…</p>}
   </AuthContext.Provider>
 }
 

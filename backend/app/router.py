@@ -1,11 +1,12 @@
-from html import escape
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 
 from .repository import connect, freshness, records
 from .services.coverage import CoverageService
-from .services.newspaper import allowed_views, build, EMPTY
+from .services.newspaper import allowed_views, build
+from .services.html_export import render
 from .services.team_resolver import Context, resolve
 
 router = APIRouter()
@@ -25,12 +26,20 @@ def teams(ctx: Context = Depends(resolve)):
 
 
 @router.get("/sources/{view}/{id}")
-def source(view: str, id: int, ctx: Context = Depends(resolve)):
+def source(view: str, id: int, ctx: Context = Depends(resolve),
+           edition: Literal["Past", "Current", "Next"] | None = None, sheet: str | None = None):
     if view in allowed_views(ctx.user):
         with connect(ctx.path) as db:
-            for row in records(db, ctx, view):
-                if row["source_row"] == id:
-                    return row
+            matches = [r for r in records(db, ctx, view)
+                       if r["source_row"] == id and (sheet is None or r["source_sheet"] == sheet)
+                       and (edition is None or r.get("edition", edition) == edition)]
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            if len({r["source_sheet"] for r in matches}) > 1:
+                raise HTTPException(409, "Specify the source sheet")
+            # Older clients can still read the underlying record without a false edition.
+            return {k:v for k,v in matches[0].items() if k != "edition"}
     raise HTTPException(404, "Source not found")
 
 
@@ -42,20 +51,6 @@ def meta(ctx: Context = Depends(resolve)):
 
 @router.get("/export", response_class=HTMLResponse)
 def export(ctx: Context = Depends(resolve)):
-    paper = build(ctx)
-    html = ["<!doctype html><meta charset=utf-8><title>Prodify Newspaper</title>",
-            "<h1>Prodify Newspaper</h1>", escape(paper.get("team_key", "")),
-            escape(paper["role"]), str(paper["as_of"])]
-    for edition in paper["editions"]:
-        html.append(f"<h2>{edition['edition']} · {edition['start']} – {edition['end']}</h2>")
-        html.append(f"<h3>{escape(edition['headline'])}</h3>")
-        for metric in edition["metrics"]:
-            src = metric["source"]
-            value = metric["value"] if metric["value"] is not None else EMPTY
-            html.append(f"<p>{escape(metric['label'])}: {value} · {escape(metric['status'])}</p>")
-            if src["ids"]:
-                html.append(f"<small>{escape(src['file'])} · {escape(src['view'])} · "
-                            f"{', '.join(map(str, src['ids']))}</small>")
-    return HTMLResponse("\n".join(html), headers={
+    return HTMLResponse(render(build(ctx)), headers={
         "Content-Disposition": 'attachment; filename="prodify-newspaper.html"'
     })

@@ -63,30 +63,54 @@ def mapped_commits(db, teams, key, start, end):
     return [dict(r) for r in rows if teams.resolve(r["team_name"]) == key]
 
 
+WORK = "v_work_item_sprint"
+COMMITS = "v_devops_commits_by_sprint"
+REPORTS = {
+    "scrum_master": [v for v in sorted(SCOPED) if v.startswith("v_scrum_master_")],
+    "agile_team": [v for v in sorted(SCOPED) if v.startswith("v_agile_team_")] + [COMMITS],
+    "devops": ["v_devops_prs", "v_devops_pr_times", "v_devops_flow_time", COMMITS,
+               "v_devops_copilot_usage", "v_cost_daily"],
+    "cxo": ["v_cxo_committed_vs_completed", "v_cxo_delivery_health", "v_cxo_backlog",
+            "v_cost_daily", "v_cost_sprint", "v_cost_team_sprint"],
+    "product_manager": ["v_product_manager_dependencies", "v_product_manager_releases",
+                        "v_product_manager_backlog_health"],
+}
+
+
+def allowed_views(user):
+    views = REPORTS[user.role]
+    if user.access_scope == "team":
+        views = [v for v in views if v in SCOPED or v in (COMMITS, "v_devops_prs", "v_devops_pr_times")]
+    return [WORK, *views]
+
+
 def records(db, ctx, view):
+    if view not in allowed_views(ctx.user):
+        raise ValueError("Unsupported newspaper view")
+    limited = ctx.user.access_scope == "team" or ctx.user.role in ("scrum_master", "agile_team")
     if view in SCOPED:
         rows = scoped(db, view, ctx.key, ctx.as_of)
-    elif view == "v_work_item_sprint":
-        rows = db.execute("SELECT * FROM v_work_item_sprint")
-    elif view == "v_cost_daily":
-        rows = db.execute("SELECT * FROM v_cost_daily")
-    elif view == "v_devops_prs":
-        rows = db.execute("""
-            SELECT DISTINCT team_name, repo, pr_number, created_at, merged_at, state,
-                   source_file, source_sheet, source_row FROM v_devops_prs
-        """)
+    elif limited and view == WORK:
+        rows = db.execute("SELECT * FROM v_work_item_sprint WHERE team_key=?", (ctx.key,))
+    elif limited:
+        rows = db.execute(f"SELECT * FROM {view} WHERE team_name=?", (ctx.teams.names[ctx.key],))
     else:
-        raise ValueError("Unsupported newspaper view")
+        rows = db.execute(f"SELECT * FROM {view}")
 
-    result = []
+    result = {}
     for row in rows:
         item = dict(row)
-        if "team_name" in item:
+        if item.get("team_name") is not None:
             key = ctx.teams.resolve(item["team_name"])
-            if item.get("team_key", key) != key or (view in SCOPED and key != ctx.key):
+            if item.get("team_key", key) != key or (limited and key != ctx.key):
                 raise MappingError("Inconsistent team assignment")
             item["team_key"] = key
-            if ctx.user.access_scope == "team" and key != ctx.key:
-                continue
-        result.append(item)
-    return result
+        elif limited:
+            raise MappingError("Missing team assignment")
+        # The stored edition is anchored to the extract. Only scoped SQL uses request dates.
+        if view not in SCOPED:
+            item.pop("edition", None)
+            item.pop("pr_event_type", None)
+        identity = (item.get("edition"), item["source_file"], item["source_sheet"], item["source_row"])
+        result[identity] = item
+    return list(result.values())
